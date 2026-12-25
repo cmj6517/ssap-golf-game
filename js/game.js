@@ -20,7 +20,8 @@
     best: 'birdielab_best_v1',
     round: 'birdielab_round_v1',
     mute: 'birdielab_mute_v1',
-    hint: 'birdielab_hint_v1'
+    hint: 'birdielab_hint_v1',
+    golfer: 'birdielab_golfer_v1'
   };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -47,6 +48,64 @@
     PT: { id: 'PT', badge: 'PT', name: '퍼터', carry: 0, roll: 0, launchDeg: 0 }
   };
   const CLUB_ORDER = ['W1', 'I7', 'PW', 'PT'];
+
+  // =========================================================================
+  // 1.5 골퍼 캐릭터 (오리지널 일러스트 스타일) + 타이밍 게이지 상수
+  // =========================================================================
+  const GOLFERS = {
+    pink: {
+      id: 'pink', name: '핑크 스윙', role: '여성 프로 룩',
+      skin: '#f4c9a8', skinShade: '#dba57f',
+      hair: '#6a4324', hairLight: '#9a6a3e', hairStyle: 'ponytail',
+      hat: null, hatColor: '#ffffff',
+      top: '#f6b3c0', topLight: '#ffd6dd', topShade: '#e3869a', collar: '#ffffff',
+      sleeves: 'short', arm: null,
+      bottom: 'skirt', bottomColor: '#f3f3f6', bottomShade: '#cfd3dc', pleat: true,
+      shoes: '#ffffff', shoesSole: '#d7dae2', accent: '#e63946'
+    },
+    navy: {
+      id: 'navy', name: '네이비 에이스', role: '여성 프로 룩',
+      skin: '#f5cdae', skinShade: '#dba57f',
+      hair: '#1d1720', hairLight: '#3d2f3d', hairStyle: 'bun',
+      hat: 'visor', hatColor: '#ffffff',
+      top: '#1d2a4c', topLight: '#33456f', topShade: '#111a33', collar: '#eef1f6',
+      sleeves: 'long', arm: '#f4f5f8',
+      bottom: 'skirt', bottomColor: '#1d2a4c', bottomShade: '#101830', pleat: true,
+      shoes: '#ffffff', shoesSole: '#cfd4dc', accent: '#7cc6f3'
+    },
+    gray: {
+      id: 'gray', name: '그레이 투어', role: '남성 프로 룩',
+      skin: '#e9ba92', skinShade: '#c9946e',
+      hair: '#1b1b1e', hairLight: '#3c3c42', hairStyle: 'short',
+      hat: 'cap', hatColor: '#ffffff',
+      top: '#8b9099', topLight: '#b1b6be', topShade: '#636871', collar: null,
+      sleeves: 'long', arm: '#8b9099',
+      bottom: 'pants', bottomColor: '#f0efe9', bottomShade: '#cbc9c0', pleat: false,
+      shoes: '#1b1b1e', shoesSole: '#f5f5f2', accent: '#4fb566'
+    },
+    white: {
+      id: 'white', name: '화이트 클래식', role: '남성 프로 룩',
+      skin: '#e7b890', skinShade: '#c69570',
+      hair: '#19191c', hairLight: '#3a3a40', hairStyle: 'short',
+      hat: 'cap', hatColor: '#ffffff',
+      top: '#f5f6f2', topLight: '#ffffff', topShade: '#cfd4cd', collar: '#ffffff',
+      sleeves: 'short', arm: null,
+      bottom: 'pants', bottomColor: '#1a2438', bottomShade: '#0d1424', pleat: false,
+      shoes: '#ffffff', shoesSole: '#c6ccd6', accent: '#1a2438'
+    }
+  };
+  const GOLFER_ORDER = ['pink', 'navy', 'gray', 'white'];
+
+  const SWEEP_T = 1.05;                 // 바늘이 0→100% 가는 시간(초)
+  const SWEET = { W1: 0.055, I7: 0.07, PW: 0.085, PT: 0.10 };   // 정타 존 반폭(파워 비율)
+  const GOOD = { W1: 0.14, I7: 0.17, PW: 0.20, PT: 0.23 };      // GOOD 존 반폭
+  const POWER_MIN = 0.12, POWER_MAX = 1.0;
+  const AIM_STEP = 0.03;                // 조준 버튼 1회(rad ≈ 1.7°)
+  const AIM_DRAG_K = 0.004;             // 캔버스 좌우 드래그 1px당 조준 회전(rad)
+  const BACK_ANGLE = 205 * Math.PI / 180;
+  const BACK_ANGLE_PT = 106 * Math.PI / 180;
+  const FOLLOW_ANGLE = -120 * Math.PI / 180;
+  const FOLLOW_ANGLE_PT = -70 * Math.PI / 180;
 
   const LIE_FACTORS = {
     fairway: { carry: 1.0, roll: 1.0, label: '페어웨이' },
@@ -215,7 +274,7 @@
   // =========================================================================
   // 4. 샷 시뮬레이션 (미리보기와 실제 샷이 같은 함수를 씀 → 결정적)
   // =========================================================================
-  function simulateShot(hole, start, lie, clubId, dir, power) {
+  function simulateShot(hole, start, lie, clubId, dir, power, curve) {
     const club = CLUBS[clubId];
     const p = clamp(power, 0.03, 1);
     const dt = 1 / 90;
@@ -329,7 +388,8 @@
       const maxD = clamp(dCup * 1.6 + 6, 14, 58);
       const dec = SURF_DECEL[lie] || 1.55;
       const v0 = Math.sqrt(2 * dec * maxD) * p;
-      rvx = Math.cos(dir) * v0; rvy = Math.sin(dir) * v0;
+      const d2 = dir + (curve || 0) * 0.85;   // 퍼트는 초기 방향이 살짝 틀어짐
+      rvx = Math.cos(d2) * v0; rvy = Math.sin(d2) * v0;
       return roll();
     }
 
@@ -340,11 +400,18 @@
     let vz = vh * Math.tan(theta);
     let vx = vh * Math.cos(dir), vy = vh * Math.sin(dir);
     const wax = hole.windVec.x * WIND_K, way = hole.windVec.y * WIND_K;
+    // 훅/슬라이스: 비행 방향의 오른쪽(+)/왼쪽(−)으로 일정한 가속
+    let cax = 0, cay = 0;
+    if (curve) {
+      const tFly = Math.max(0.3, 2 * vh * Math.tan(theta) / G);
+      const ca = curve * vh / tFly;
+      cax = -Math.sin(dir) * ca; cay = Math.cos(dir) * ca;
+    }
 
     let flying = true;
     while (flying) {
       t += dt;
-      vx += wax * dt; vy += way * dt;
+      vx += (wax + cax) * dt; vy += (way + cay) * dt;
       x += vx * dt; y += vy * dt;
       vz -= G * dt; z += vz * dt;
 
@@ -437,8 +504,25 @@
     roundDone: false,
     bannerTimer: null,
     holedAt: 0,
-    speed: 1                 // 재생 배속(테스트용, 기본 1)
+    speed: 1,                // 재생 배속(테스트용, 기본 1)
+    // ---- 조준 · 스윙 게이지 · 골퍼 ----
+    aimDir: 0,               // 조준 방향(rad)
+    targetPower: 0.86,       // 목표 파워(0..1)
+    targetManual: false,
+    sweep: null,             // { t, power } 게이지 작동 중
+    swing: { mode: 'address', angle: 0, t: 0, from: 0, to: 0, dur: 0.2, followT: 0 },
+    preview: null,
+    previewKey: '',
+    lastJudge: null,
+    golfer: 'pink',
+    flash: null
   };
+  const ui = { panelH: 0 };
+
+  function resetSwing() {
+    state.sweep = null;
+    state.swing = { mode: 'address', angle: 0, t: 0, from: 0, to: 0, dur: 0.2, followT: 0 };
+  }
 
   const TOTAL_LEN = HOLES.reduce((a, h) => a + Math.round(h.length), 0); // 홀 표시 거리 합 (2,798m)
   const TOTAL_PAR = HOLES.reduce((a, h) => a + h.par, 0);
@@ -532,12 +616,21 @@
     // 미리보기 스트로크가 없는 새 홀: 그린 첫 위치는 항상 페어웨이
     if (state.lie === 'green') state.lie = 'fairway';
     hideBanner();
+    hideJudge();
     setRecommended();
+    resetSwing();
+    state.lastJudge = null;
+    state.flash = null;
+    state.aimDir = dirToCup();
+    state.targetManual = false;
+    state.targetPower = computeAutoPower();
+    state.previewKey = '';
+    measurePanel();
     snapCam();
     updateHUD();
     showHoleIntro(h);
     renderScorecardIfOpen();
-    maybeShowDragHint();
+    maybeShowHint();
   }
 
   function startRound() {
@@ -572,16 +665,20 @@
     if (state.mode === 'round' && state.screen === 'play' && !state.roundDone) saveRound();
     state.bannerTimer && clearTimeout(state.bannerTimer);
     hideBanner();
+    hideJudge();
+    closeGolferPop();
     closeScorecard();
     hideResult();
     state.drag = null;
     state.phase = 'aim';
     state.shot = null;
+    resetSwing();
     state.screen = 'home';
     state.hole = HOLES[0];
     document.body.classList.add('home-mode');
     refreshHome();
     snapCam();
+    refreshShotUI();
   }
 
   function resumeRound() {
@@ -609,28 +706,46 @@
       state.shot = null;
       state.clubManual = false;
       hideBanner();
+      hideJudge();
       setRecommended();
+      resetSwing();
+      state.lastJudge = null;
+      state.aimDir = dirToCup();
+      state.targetManual = false;
+      state.targetPower = computeAutoPower();
+      state.previewKey = '';
+      measurePanel();
       snapCam();
       updateHUD();
       showHoleIntro(state.hole);
       renderScorecardIfOpen();
-      maybeShowDragHint();
+      maybeShowHint();
     }
   }
 
-  function fireShot(dir, power) {
+  function fireShot(dir, power, curve, judge) {
     if (state.phase !== 'aim' || state.screen !== 'play') return false;
-    const res = simulateShot(state.hole, state.ball, state.lie, state.club, dir, power);
+    state.aimDir = dir;
+    const res = simulateShot(state.hole, state.ball, state.lie, state.club, dir, power, curve || 0);
     state.currentStrokes += 1;
     state.lastShotPos = { x: state.ball.x, y: state.ball.y };
-    state.shot = { res, t: 0, mi: 0, ei: 0 };
+    state.shot = { res, t: 0, mi: 0, ei: 0, judge: judge || null };
+    state.lastJudge = judge || null;
     state.phase = 'flight';
     state.drag = null;
+    state.sweep = null;
     if (!state.hintDone) {
       state.hintDone = true;
       try { localStorage.setItem(STORE.hint, '1'); } catch (e) {}
     }
     hideDragHint();
+    if (judge) {
+      showJudge(judge, res);
+      if (judge.verdict === 'perfect') {
+        spawn(state.ball.x, state.ball.y, 26, { colors: ['#ffd666', '#fff3b0', '#ffe9a8', '#7dffa8', '#ffffff'], speed: 5.6, g: 2.4, r: 0.42, life: 0.95, shape: 'star' });
+        state.flash = { x: state.ball.x, y: state.ball.y, t: 0 };
+      }
+    }
     updateHUD();
     return true;
   }
@@ -647,6 +762,7 @@
       state.lie = 'green';
       state.phase = 'celebrate';
       state.holedAt = performance.now();
+      state.sweep = null;
       onHoleHoled();
     } else if (res.water) {
       state.currentStrokes += 1; // 벌타
@@ -655,6 +771,8 @@
       state.phase = 'aim';
       state.clubManual = false;
       setRecommended();
+      startSwingReset();
+      resetAimForNextShot();
       toast('💧 워터 해저드! +1타 · 이전 위치에서 다시', 2600);
       updateHUD();
       saveRound();
@@ -664,6 +782,8 @@
       state.phase = 'aim';
       state.clubManual = false;
       setRecommended();
+      startSwingReset();
+      resetAimForNextShot();
       updateHUD();
       saveRound();
       if (state.lie === 'bunker') toast('모래 벙커! PW로 빠져나오세요', 1700);
@@ -724,6 +844,7 @@
     state.screen = 'result';
     state.phase = 'aim';
     state.drag = null;
+    resetSwing();
     const total = state.strokes.reduce((a, s) => a + (s || 0), 0);
     const toPar = total - TOTAL_PAR;
     const bestRes = saveBestIfBetter(toPar, total);
@@ -750,6 +871,309 @@
     $('result').hidden = false;
     window.BirdieAudio.fanfare();
     updateHUD();
+  }
+
+  // =========================================================================
+  // 7.5 조준 · 스윙 게이지(정타) · 판정 · 골퍼
+  // =========================================================================
+  function needleAt(t) {
+    const u = (t / SWEEP_T) % 2;
+    const k = u < 0 ? u + 2 : u;
+    return k <= 1 ? k : 2 - k;
+  }
+
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= TAU;
+    while (a < -Math.PI) a += TAU;
+    return a;
+  }
+
+  // 핀까지 딱 맞는 목표 파워(자동)
+  function computeAutoPower() {
+    const h = state.hole;
+    if (!h) return 0.85;
+    const dx = h.cup.x - state.ball.x, dy = h.cup.y - state.ball.y;
+    const dir = Math.atan2(dy, dx);
+    if (state.club === 'PT') {
+      const dCup = hypot(dx, dy);
+      const maxD = clamp(dCup * 1.6 + 6, 14, 58);
+      return clamp(Math.sqrt(Math.max(0.01, dCup) / maxD), POWER_MIN, 0.96);
+    }
+    let best = null;
+    for (let i = 12; i <= 96; i++) {
+      const p = i / 100;
+      const r = simulateShot(h, state.ball, state.lie, state.club, dir, p, 0);
+      const df = hypot(r.final.x - h.cup.x, r.final.y - h.cup.y);
+      const sc = df + (r.water ? 500 : 0) + (r.trees ? 40 : 0) + (r.surface === 'bunker' ? 18 : 0) - (r.holed ? 1500 : 0);
+      if (!best || sc < best.sc) best = { sc, p };
+    }
+    return best ? clamp(best.p, POWER_MIN, 0.96) : 0.85;
+  }
+
+  // 정타(무커브) 기준 예상 궤적 — 같은 시뮬레이션 사용
+  function currentPreview() {
+    if (!state.hole || state.screen !== 'play') return null;
+    const key = [state.aimDir.toFixed(4), state.targetPower.toFixed(3), state.club,
+      state.ball.x.toFixed(2), state.ball.y.toFixed(2), state.holeIndex, state.lie].join('|');
+    if (state.previewKey !== key || !state.preview) {
+      state.previewKey = key;
+      state.preview = simulateShot(state.hole, state.ball, state.lie, state.club, state.aimDir, state.targetPower, 0);
+    }
+    return state.preview;
+  }
+
+  function setTargetPower(p, manual) {
+    if (state.sweep) return;
+    state.targetPower = clamp(p, POWER_MIN, POWER_MAX);
+    state.targetManual = !!manual;
+    state.previewKey = '';
+    refreshShotUI();
+  }
+
+  function aimBy(d) {
+    if (state.sweep) return;
+    state.aimDir = normalizeAngle(state.aimDir + d);
+    state.previewKey = '';
+    refreshShotUI();
+  }
+
+  function startSweep() {
+    if (state.screen !== 'play' || state.phase !== 'aim' || state.sweep) return false;
+    if (!$('scorecard-modal').hidden || !$('result').hidden) return false;
+    window.BirdieAudio.unlock();
+    window.BirdieAudio.ui();
+    closeGolferPop();
+    state.sweep = { t: 0, power: 0 };
+    state.swing.mode = 'back';
+    state.swing.angle = 0;
+    refreshShotUI();
+    return true;
+  }
+
+  function startSwingReset() {
+    const sw = state.swing;
+    sw.mode = 'reset'; sw.t = 0; sw.from = sw.angle; sw.to = 0; sw.dur = 0.34;
+  }
+
+  function cancelSweep() {
+    if (!state.sweep) return;
+    state.sweep = null;
+    startSwingReset();
+    refreshShotUI();
+  }
+
+  function resetAimForNextShot() {
+    state.sweep = null;
+    state.aimDir = dirToCup();
+    state.targetManual = false;
+    state.targetPower = computeAutoPower();
+    state.previewKey = '';
+  }
+
+  // 바늘 위치 − 목표 파워 → 판정(정타/GOOD/MISS)
+  function judgeShot(err, clubId) {
+    const sweet = SWEET[clubId], good = GOOD[clubId];
+    const a = Math.abs(err);
+    const fast = err > 0;
+    if (a <= sweet) {
+      return { verdict: 'perfect', mult: 1, curve: 0, err: err, label: 'PERFECT!', sub: '정타!', side: '정타' };
+    }
+    const dirR = fast ? -1 : 1;   // 빠름 = 왼쪽 훅(−), 느림 = 오른쪽 슬라이스(+)
+    if (a <= good) {
+      const t = (a - sweet) / Math.max(1e-6, good - sweet);
+      return {
+        verdict: 'good', mult: lerp(0.93, 0.84, t), curve: dirR * rad(lerp(1.2, 2.8, t)), err: err,
+        label: 'GOOD', sub: fast ? '살짝 빠름 · 살짝 훅' : '살짝 느림 · 살짝 슬라이스', side: fast ? '빠름' : '느림'
+      };
+    }
+    const t = clamp((a - good) / 0.34, 0, 1);
+    return {
+      verdict: 'miss', mult: lerp(0.72, 0.55, t), curve: dirR * rad(lerp(3.4, 9.0, t)), err: err,
+      label: 'MISS', sub: fast ? '크게 빠름 · 훅' : '크게 느림 · 슬라이스', side: fast ? '빠름' : '느림'
+    };
+  }
+
+  function stopSweep() {
+    if (!state.sweep || state.phase !== 'aim' || state.screen !== 'play') return false;
+    const clubId = state.club;
+    const needle = state.sweep.power;
+    const target = state.targetPower;
+    const j = judgeShot(needle - target, clubId);
+    state.sweep = null;
+    let p = target * j.mult;
+    if (clubId === 'PT') p = target * Math.sqrt(j.mult);
+    p = clamp(p, 0.03, 1);
+    // 스윙 스루(임팩트) 애니메이션
+    const sw = state.swing;
+    sw.mode = 'thru'; sw.t = 0; sw.from = sw.angle;
+    sw.to = clubId === 'PT' ? FOLLOW_ANGLE_PT : FOLLOW_ANGLE;
+    sw.dur = 0.24;
+    const judge = {
+      verdict: j.verdict, label: j.label, sub: j.sub, side: j.side, err: j.err,
+      needle: needle, target: target, mult: j.mult, curveDeg: j.curve * 180 / Math.PI,
+      power: p, club: clubId
+    };
+    return fireShot(state.aimDir, p, j.curve, judge);
+  }
+
+  function updateSwing(dt, now) {
+    const sw = state.swing;
+    if (sw.mode === 'thru') {
+      sw.t += dt;
+      const u = clamp(sw.t / sw.dur, 0, 1);
+      const e = 1 - Math.pow(1 - u, 3);
+      sw.angle = lerp(sw.from, sw.to, e);
+      if (u >= 1) { sw.mode = 'follow'; sw.angle = sw.to; sw.followT = 0; }
+    } else if (sw.mode === 'follow') {
+      sw.followT = (sw.followT || 0) + dt;
+      const k = clamp(sw.followT / 0.5, 0, 1);
+      sw.angle = sw.to + Math.sin(k * Math.PI) * rad(5) * Math.exp(-sw.followT * 5);
+    } else if (sw.mode === 'reset') {
+      sw.t += dt;
+      const u = clamp(sw.t / sw.dur, 0, 1);
+      const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      sw.angle = lerp(sw.from, 0, e);
+      if (u >= 1) { sw.mode = 'address'; sw.angle = 0; }
+    } else if (sw.mode === 'address') {
+      sw.angle = rad(2.2) * Math.sin(now * 0.0017) + rad(1.4) * Math.sin(now * 0.0008 + 1.3);
+    }
+    // 'back'는 update()에서 바늘 위치에 맞춰 설정
+  }
+
+  let judgeTimer = null;
+  function showJudge(j, res) {
+    const el = $('judge');
+    if (!el) return;
+    const isPutt = j.club === 'PT';
+    const dist = isPutt ? (Math.round(res.total * 10) / 10) + 'm' : Math.round(res.carry) + 'm';
+    let main, sub;
+    if (j.verdict === 'perfect') { main = 'PERFECT!'; sub = '정타! · ' + (isPutt ? dist : '캐리 ' + dist); }
+    else if (j.verdict === 'good') { main = 'GOOD'; sub = j.sub + ' · ' + (isPutt ? dist : '캐리 ' + dist); }
+    else { main = 'MISS'; sub = j.sub + ' · ' + (isPutt ? dist : '캐리 ' + dist); }
+    el.dataset.kind = j.verdict;
+    el.innerHTML = '<span class="j-main">' + main + '</span><span class="j-sub">' + sub + '</span>';
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    if (judgeTimer) clearTimeout(judgeTimer);
+    judgeTimer = setTimeout(function () { el.classList.remove('show'); }, j.verdict === 'perfect' ? 1750 : 1350);
+  }
+  function hideJudge() {
+    const el = $('judge');
+    if (el) el.classList.remove('show');
+    if (judgeTimer) { clearTimeout(judgeTimer); judgeTimer = null; }
+  }
+
+  function refreshShotUI() {
+    const panel = $('swing-panel');
+    if (!panel) return;
+    const show = state.screen === 'play' && state.phase === 'aim';
+    panel.classList.toggle('hide', !show);
+    if (!show) { closeGolferPop(); return; }
+    const club = state.club;
+    const sw = SWEET[club], gd = GOOD[club];
+    const t = state.targetPower;
+    const sweet = $('gauge-sweet'), good = $('gauge-good');
+    const s0 = clamp(t - sw, 0, 1) * 100, s1 = clamp(t + sw, 0, 1) * 100;
+    const g0 = clamp(t - gd, 0, 1) * 100, g1 = clamp(t + gd, 0, 1) * 100;
+    sweet.style.left = s0.toFixed(2) + '%';
+    sweet.style.width = Math.max(0, s1 - s0).toFixed(2) + '%';
+    good.style.left = g0.toFixed(2) + '%';
+    good.style.width = Math.max(0, g1 - g0).toFixed(2) + '%';
+    $('sp-power').textContent = Math.round(t * 100) + '%';
+    const prev = currentPreview();
+    if (prev) $('sp-dist').textContent = prev.water ? '⚠ 워터' : prev.holed ? '🎯 홀인!' : Math.round(prev.total) + 'm';
+    const armed = !!state.sweep;
+    $('btn-swing').classList.toggle('armed', armed);
+    $('btn-swing-label').textContent = armed ? '임팩트!' : '스윙 시작';
+    $('btn-swing-sub').textContent = armed ? '빛나는 정타 존에 맞춰 탭!' : '정타를 맞히면 최고 거리!';
+    const nd = $('gauge-needle');
+    nd.classList.toggle('show', armed);
+    if (armed) nd.style.left = (state.sweep.power * 100).toFixed(2) + '%';
+  }
+
+  function measurePanel() {
+    const sp = $('swing-panel');
+    const stage = $('stage');
+    if (!sp || !stage) return;
+    if (document.body.classList.contains('home-mode')) { ui.panelH = 0; return; }
+    const sr = stage.getBoundingClientRect();
+    const pr = sp.getBoundingClientRect();
+    const h = sr.bottom - pr.top;
+    ui.panelH = h > 60 ? h : 0;
+    document.documentElement.style.setProperty('--panel-h', Math.round(ui.panelH) + 'px');
+  }
+
+  // ---------- 골퍼 선택 UI ----------
+  function buildGolferUI() {
+    const grid = $('golfer-grid');
+    grid.innerHTML = '';
+    GOLFER_ORDER.forEach(function (id) {
+      const gd = GOLFERS[id];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'golfer-card';
+      b.dataset.golfer = id;
+      b.setAttribute('aria-label', gd.name + ' ' + gd.role);
+      b.setAttribute('aria-pressed', 'false');
+      const cv = document.createElement('canvas');
+      cv.className = 'gc-av'; cv.width = 120; cv.height = 120;
+      drawGolferPortrait(cv, gd);
+      const nm = document.createElement('span'); nm.className = 'gc-name'; nm.textContent = gd.name;
+      const rl = document.createElement('span'); rl.className = 'gc-role'; rl.textContent = gd.role;
+      b.appendChild(cv); b.appendChild(nm); b.appendChild(rl);
+      b.addEventListener('click', function () { window.BirdieAudio.ui(); setGolfer(id); });
+      grid.appendChild(b);
+    });
+    const pg = $('golfer-pop-grid');
+    pg.innerHTML = '';
+    GOLFER_ORDER.forEach(function (id) {
+      const gd = GOLFERS[id];
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'gp-item'; b.dataset.golfer = id;
+      b.setAttribute('aria-label', gd.name);
+      b.setAttribute('aria-pressed', 'false');
+      const cv = document.createElement('canvas');
+      cv.className = 'gc-av'; cv.width = 96; cv.height = 96;
+      drawGolferPortrait(cv, gd);
+      const nm = document.createElement('span'); nm.className = 'gc-name'; nm.textContent = gd.name;
+      b.appendChild(cv); b.appendChild(nm);
+      b.addEventListener('click', function () { window.BirdieAudio.ui(); setGolfer(id); closeGolferPop(); });
+      pg.appendChild(b);
+    });
+  }
+
+  function setGolfer(id) {
+    if (!GOLFERS[id]) return;
+    state.golfer = id;
+    try { localStorage.setItem(STORE.golfer, id); } catch (e) {}
+    updateGolferUI();
+  }
+
+  function updateGolferUI() {
+    const gd = GOLFERS[state.golfer] || GOLFERS.pink;
+    document.querySelectorAll('.golfer-card, .gp-item').forEach(function (b) {
+      const on = b.dataset.golfer === state.golfer;
+      b.classList.toggle('selected', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $('golfer-chip-name').textContent = gd.name;
+    drawGolferPortrait($('golfer-chip-av'), gd);
+  }
+
+  function openGolferPop() {
+    if (state.screen !== 'play' || state.phase !== 'aim' || state.sweep) return;
+    if (!$('golfer-pop').hidden) { closeGolferPop(); return; }
+    $('golfer-pop').hidden = false;
+    $('btn-golfer').setAttribute('aria-expanded', 'true');
+    window.BirdieAudio.ui();
+  }
+  function closeGolferPop() {
+    const p = $('golfer-pop');
+    if (!p || p.hidden) return;
+    p.hidden = true;
+    const b = $('btn-golfer');
+    if (b) b.setAttribute('aria-expanded', 'false');
   }
 
   // =========================================================================
@@ -801,6 +1225,7 @@
     tp.textContent = fmtToPar(s.toPar);
     tp.dataset.sign = s.toPar < 0 ? 'neg' : s.toPar > 0 ? 'pos' : 'even';
     refreshClubBar();
+    refreshShotUI();
   }
 
   function buildHoleGrid() {
@@ -840,8 +1265,14 @@
   function selectClub(id, manual) {
     if (!CLUBS[id]) return;
     if (state.phase !== 'aim') return;
+    if (state.sweep) return;              // 게이지 작동 중에는 클럽 변경 불가
+    if (id === state.club && !!manual !== state.clubManual) { /* keep */ }
     state.club = id;
     state.clubManual = !!manual;
+    // 클럽이 바뀌면 목표 파워를 핀까지 딱 맞게 다시 자동 세팅
+    state.targetManual = false;
+    state.targetPower = computeAutoPower();
+    state.previewKey = '';
     window.BirdieAudio.ui();
     updateHUD();
   }
@@ -878,7 +1309,7 @@
     introTimer = setTimeout(function () { el.classList.remove('show'); }, 2300);
   }
 
-  function maybeShowDragHint() {
+  function maybeShowHint() {
     const el = $('drag-hint');
     if (!state.hintDone && state.screen === 'play') el.classList.add('show');
     else el.classList.remove('show');
@@ -912,6 +1343,8 @@
   // ---------- 스코어카드
   function openScorecard() {
     if (state.screen !== 'play') return;
+    cancelSweep();
+    closeGolferPop();
     renderScorecard();
     $('scorecard-modal').hidden = false;
     window.BirdieAudio.ui();
@@ -978,27 +1411,31 @@
       const sc = clamp(Math.min(W, H) / 62, 3.2, 11);
       return { x: cup.x, y: cup.y - 3, scale: sc };
     }
+    // 하단 스윙 패널을 가리지 않도록 가시 영역(He) 기준으로 프레이밍 + 위로 이동
+    const panel = ui.panelH || 0;
+    const He = Math.max(180, H - panel);
+    const up = function (sc) { return panel / (2 * sc); };
     if (state.phase === 'flight' && state.shot) {
       // 샷 비행 중: 공을 부드럽게 따라가며 살짝 앞을 내다봄
-      const sc = clamp(Math.min(W, H) / 110, 2.3, 8.5);
+      const sc = clamp(Math.min(W, He) / 110, 2.2, 8.5);
       const cur = ballGroundPos();
       const prev = sampleAtT(state.shot, state.shot.t - 0.12);
       let vx = cur.x - prev.x, vy = cur.y - prev.y;
       const vl = hypot(vx, vy) || 1;
       const lead = Math.min(vl * 1.5, 26);
-      return { x: cur.x + (vx / vl) * lead, y: cur.y + (vy / vl) * lead, scale: sc };
+      return { x: cur.x + (vx / vl) * lead, y: cur.y + (vy / vl) * lead + up(sc), scale: sc };
     }
     if (d <= 52) {
       const cx = (bp.x + cup.x) / 2, cy = (bp.y + cup.y) / 2;
       const dx = Math.abs(cup.x - bp.x), dy = Math.abs(cup.y - bp.y);
-      let sc = Math.min((W * 0.72) / Math.max(16, dx + 14), (H * 0.5) / Math.max(10, dy + 10));
+      let sc = Math.min((W * 0.72) / Math.max(16, dx + 14), (He * 0.55) / Math.max(10, dy + 12));
       sc = clamp(sc, 4.0, 34);
-      return { x: cx, y: cy, scale: sc };
+      return { x: cx, y: cy + up(sc), scale: sc };
     }
     // 중·장거리: 공과 컵을 한 화면에 담아 궤적 미리보기를 통째로 보여줌
     const dx = Math.abs(cup.x - bp.x), dy = Math.abs(cup.y - bp.y);
-    const sc2 = clamp(Math.min((W * 0.8) / (dx + 30), (H * 0.64) / (dy + 24)), 1.6, 9);
-    return { x: (bp.x + cup.x) / 2, y: (bp.y + cup.y) / 2, scale: sc2 };
+    const sc2 = clamp(Math.min((W * 0.8) / (dx + 30), (He * 0.68) / (dy + 26)), 1.25, 9);
+    return { x: (bp.x + cup.x) / 2, y: (bp.y + cup.y) / 2 + up(sc2), scale: sc2 };
   }
   function snapCam() { const t = camTarget(); state.cam.x = t.x; state.cam.y = t.y; state.cam.scale = t.scale; }
 
@@ -1038,6 +1475,12 @@
     const A = window.BirdieAudio;
     if (ev.type === 'hit') {
       A.hit(ev.club);
+      const jj = state.shot && state.shot.judge;
+      if (jj) {
+        if (jj.verdict === 'perfect') A.sweet();
+        else if (jj.verdict === 'good') A.good();
+        else A.miss();
+      }
       spawn(state.lastShotPos.x, state.lastShotPos.y, 5, { colors: ['#e9f7e2', '#ffffff', '#bfe6b4'], speed: 1.6, g: 1.5, r: 0.28, life: 0.35 });
     } else if (ev.type === 'land') {
       A.land(ev.surface);
@@ -1068,6 +1511,23 @@
     state.cam.x += (tgt.x - state.cam.x) * k;
     state.cam.y += (tgt.y - state.cam.y) * k;
     state.cam.scale += (tgt.scale - state.cam.scale) * ks;
+
+    // 스윙 게이지(바늘 왕복) + 미리보기
+    if (state.screen === 'play' && state.phase === 'aim') {
+      if (state.sweep) {
+        state.sweep.t += dt;
+        state.sweep.power = needleAt(state.sweep.t);
+        const backMax = state.club === 'PT' ? BACK_ANGLE_PT : BACK_ANGLE;
+        state.swing.mode = 'back';
+        state.swing.angle = backMax * (0.5 - 0.5 * Math.cos(Math.PI * state.sweep.power));
+        $('gauge-needle').style.left = (state.sweep.power * 100).toFixed(2) + '%';
+      }
+      const k0 = state.previewKey;
+      currentPreview();
+      if (state.previewKey !== k0) refreshShotUI();
+    }
+    updateSwing(dt, now);
+    if (state.flash) { state.flash.t += dt; if (state.flash.t > 0.6) state.flash = null; }
 
     // 샷 재생
     if (state.phase === 'flight' && state.shot) {
@@ -1337,6 +1797,14 @@
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
         ctx.fillRect(-p.r, -p.r * 0.55, p.r * 2, p.r * 1.1);
         ctx.restore();
+      } else if (p.shape === 'star') {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        const r = p.r * 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -r); ctx.lineTo(r * 0.32, -r * 0.32); ctx.lineTo(r, 0); ctx.lineTo(r * 0.32, r * 0.32);
+        ctx.lineTo(0, r); ctx.lineTo(-r * 0.32, r * 0.32); ctx.lineTo(-r, 0); ctx.lineTo(-r * 0.32, -r * 0.32);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
       } else {
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill();
       }
@@ -1350,11 +1818,30 @@
     // ---- 10) 조준/궤적
     drawAim(h, now);
 
+    // ---- 10.5) 골퍼 아바타 (공 옆 · 조준 방향으로 회전)
+    drawGolfer(now);
+
     // ---- 11) 공
     if (!(state.phase === 'celebrate')) drawBall();
 
+    // ---- 11.5) 정타 플래시
+    drawFlash();
+
     // ---- 12) 미니맵
     if (state.screen === 'play') drawMinimap(h, now);
+  }
+
+  function drawFlash() {
+    if (!state.flash) return;
+    const k = clamp(state.flash.t / 0.55, 0, 1);
+    const pf = W2S(state.flash.x, state.flash.y);
+    if (k >= 1) return;
+    ctx.beginPath(); ctx.arc(pf.x, pf.y, 10 + k * 70, 0, TAU);
+    ctx.strokeStyle = 'rgba(255,214,102,' + (1 - k).toFixed(3) + ')';
+    ctx.lineWidth = 5 * (1 - k) + 1; ctx.stroke();
+    ctx.beginPath(); ctx.arc(pf.x, pf.y, 10 + k * 34, 0, TAU);
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.8 * (1 - k)).toFixed(3) + ')';
+    ctx.lineWidth = 3 * (1 - k) + 0.5; ctx.stroke();
   }
 
   function drawCupFlag(h, now) {
@@ -1479,62 +1966,406 @@
     const cupS = W2S(h.cup.x, h.cup.y);
     // 핀 라인 (점선)
     ctx.save();
-    ctx.setLineDash([3, 7]); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+    ctx.setLineDash([3, 7]); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,0.30)';
     ctx.beginPath(); ctx.moveTo(ballS.x, ballS.y); ctx.lineTo(cupS.x, cupS.y); ctx.stroke();
     ctx.restore();
 
-    const dr = state.drag;
-    if (!dr || !dr.active || dr.len <= 6) {
-      // 공 주변 펄스 링
-      const pr = 15 + Math.sin(now * 0.005) * 3;
-      ctx.beginPath(); ctx.arc(ballS.x, ballS.y, pr, 0, TAU);
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
-      return;
+    // 정타 기준 예상 궤적 (조준 방향 + 목표 파워)
+    const prev = currentPreview();
+    if (prev) drawPreview(prev, now);
+
+    // 조준 방향 화살표
+    const ax = Math.cos(state.aimDir), ay = Math.sin(state.aimDir);
+    const len = 34 + (state.sweep ? Math.sin(now * 0.02) * 2.5 : 0);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 5.5;
+    ctx.beginPath(); ctx.moveTo(ballS.x + ax * 14, ballS.y + ay * 14); ctx.lineTo(ballS.x + ax * len, ballS.y + ay * len); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(ballS.x + ax * 14, ballS.y + ay * 14); ctx.lineTo(ballS.x + ax * len, ballS.y + ay * len); ctx.stroke();
+    const hx = ballS.x + ax * len, hy = ballS.y + ay * len;
+    ctx.beginPath();
+    ctx.moveTo(hx + ax * 9, hy + ay * 9);
+    ctx.lineTo(hx - ax * 1.5 - ay * 6.5, hy - ay * 1.5 + ax * 6.5);
+    ctx.lineTo(hx - ax * 1.5 + ay * 6.5, hy - ay * 1.5 - ax * 6.5);
+    ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
+    ctx.restore();
+
+    // 공 주변 펄스 링
+    const pr = 15 + Math.sin(now * 0.005) * 3;
+    ctx.beginPath(); ctx.arc(ballS.x, ballS.y, pr, 0, TAU);
+    ctx.strokeStyle = state.sweep ? 'rgba(255,214,102,0.9)' : 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = state.sweep ? 2.2 : 1.6; ctx.stroke();
+  }
+
+  // ---------- 골퍼 아바타 (탑다운 2.5D · 조준 방향으로 회전) ----------
+  function golferMetrics() {
+    const u = clamp(Math.min(view.w, view.h) / 255, 1.45, 2.05);
+    const isPutt = state.club === 'PT';
+    return {
+      u: u,
+      isPutt: isPutt,
+      R: isPutt ? 15.0 : 19.5,          // 피벗(어깨) → 클럽 헤드
+      rHands: isPutt ? 10.0 : 13.0,
+      torsoX: -25.0
+    };
+  }
+
+  function drawGolfer(now) {
+    const h = state.hole;
+    if (state.screen !== 'play' || !h || state.phase === 'celebrate') return;
+    const gd = GOLFERS[state.golfer] || GOLFERS.pink;
+    const pos = (state.phase === 'flight' && state.shot) ? state.lastShotPos : state.ball;
+    const s = W2S(pos.x, pos.y);
+    const gm = golferMetrics();
+    const u = gm.u, R = gm.R, rHands = gm.rHands;
+    const px = -R;
+    const th = state.swing.angle;
+    const cosT = Math.cos(th), sinT = Math.sin(th);
+    const hx = px + R * cosT, hy = R * sinT;           // 클럽 헤드
+    const gx = px + rHands * cosT, gy = rHands * sinT;  // 그립(손)
+    const twist = clamp(th, -rad(130), rad(205)) * 0.1;
+    const wag = (state.swing.mode === 'address') ? Math.sin(now * 0.0021) * 0.5 : 0;
+    const headX = -16.0, headY = 0, HR = 7.0;
+
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(state.aimDir);
+    ctx.scale(u, u);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // 1) 그림자
+    ctx.beginPath(); ctx.ellipse(-22, 3.6, 24.5, 15.0, 0, 0, TAU);
+    ctx.fillStyle = 'rgba(0,0,0,0.26)'; ctx.fill();
+
+    // 2) 신발
+    [-7.0, 7.0].forEach(function (sy) {
+      ctx.beginPath(); ctx.ellipse(-6.6, sy, 4.6, 3.0, 0, 0, TAU);
+      ctx.fillStyle = gd.shoes; ctx.fill();
+      ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(-3.8, sy, 1.8, 2.4, 0, 0, TAU);
+      ctx.fillStyle = gd.shoesSole; ctx.fill();
+    });
+
+    // 3) 하의 (스커트 / 바지)
+    if (gd.bottom === 'skirt') {
+      // 다리
+      [-6.4, 6.4].forEach(function (sy) {
+        roundRectPath(ctx, -19, sy - 2.4, 13.5, 4.8, 2.4);
+        ctx.fillStyle = gd.skin; ctx.fill();
+        ctx.lineWidth = 0.6; ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.stroke();
+      });
+      // 플리츠 스커트
+      ctx.beginPath(); ctx.ellipse(-30.0, 0, 13.2, 15.2, 0, 0, TAU);
+      const sg = ctx.createLinearGradient(-45, -13, -14, 13);
+      sg.addColorStop(0, gd.bottomShade); sg.addColorStop(0.45, gd.bottomColor); sg.addColorStop(1, gd.bottomColor);
+      ctx.fillStyle = sg; ctx.fill();
+      ctx.lineWidth = 1.0; ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.stroke();
+      for (let k = -3; k <= 3; k++) {
+        ctx.beginPath();
+        ctx.moveTo(-19.0, k * 2.0);
+        ctx.lineTo(-43.2, k * 5.4);
+        ctx.strokeStyle = 'rgba(0,0,0,0.16)'; ctx.lineWidth = 1.0; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.ellipse(-30.0, 0, 11.0, 12.9, 0, Math.PI * 0.58, Math.PI * 1.42);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.3; ctx.stroke();
+    } else {
+      // 바지: 두 다리 + 가랑이 틈
+      [-7.1, 7.1].forEach(function (sy) {
+        roundRectPath(ctx, -40, sy - 5.6, 35, 11.2, 5.6);
+        const pg = ctx.createLinearGradient(-40, sy - 6, -5, sy + 6);
+        pg.addColorStop(0, gd.bottomShade); pg.addColorStop(0.55, gd.bottomColor); pg.addColorStop(1, gd.bottomColor);
+        ctx.fillStyle = pg; ctx.fill();
+        ctx.lineWidth = 1.0; ctx.strokeStyle = 'rgba(0,0,0,0.42)'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-36, sy); ctx.lineTo(-11, sy);
+        ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 1.1; ctx.stroke();
+      });
+      ctx.beginPath(); ctx.moveTo(-39, 0); ctx.lineTo(-22, 0);
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.5; ctx.stroke();
     }
 
-    const prev = simulateShot(h, state.ball, state.lie, state.club, dr.dir, dr.power);
-    drawPreview(prev, now);
+    // 4) 상체 + 머리 (스윙 토크만큼 살짝 회전)
+    ctx.save();
+    ctx.translate(-29, wag);
+    ctx.rotate(twist);
+    ctx.translate(29, 0);
 
-    // 새총 밴드 & 당김 지점
-    ctx.beginPath(); ctx.moveTo(ballS.x, ballS.y); ctx.lineTo(dr.cx, dr.cy);
-    ctx.strokeStyle = 'rgba(255,214,120,0.9)'; ctx.lineWidth = 2.6; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
-    ctx.beginPath(); ctx.arc(dr.cx, dr.cy, 12, 0, TAU);
-    ctx.strokeStyle = '#ffd666'; ctx.lineWidth = 2.6; ctx.stroke();
-    ctx.beginPath(); ctx.arc(dr.cx, dr.cy, 3.6, 0, TAU); ctx.fillStyle = '#ffd666'; ctx.fill();
+    // 몸통 (하의 위로 드리우는 그림자 → 2.5D 입체감)
+    ctx.beginPath(); ctx.ellipse(-24.0, 1.8, 12.5, 13.2, 0, 0, TAU);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-25.0, 0, 10.2, 11.8, 0, 0, TAU);
+    const tg = ctx.createLinearGradient(-35, -12, -15, 12);
+    tg.addColorStop(0, gd.topShade); tg.addColorStop(0.42, gd.top); tg.addColorStop(1, gd.topLight);
+    ctx.fillStyle = tg; ctx.fill();
+    ctx.lineWidth = 1.1; ctx.strokeStyle = 'rgba(0,0,0,0.42)'; ctx.stroke();
+    // 어깨 하이라이트
+    ctx.beginPath(); ctx.ellipse(-28.5, -6.4, 4.4, 2.2, -0.5, 0, TAU);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-28.5, 6.4, 4.4, 2.2, 0.5, 0, TAU);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill();
 
-    // 발사 방향 화살표
-    const ax = Math.cos(dr.dir), ay = Math.sin(dr.dir);
-    ctx.beginPath(); ctx.moveTo(ballS.x + ax * 18, ballS.y + ay * 18); ctx.lineTo(ballS.x + ax * 42, ballS.y + ay * 42);
-    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.stroke();
-    ctx.beginPath();
-    const hx = ballS.x + ax * 46, hy = ballS.y + ay * 46;
-    ctx.moveTo(hx + ax * 8, hy + ay * 8);
-    ctx.lineTo(hx - ay * 6, hy + ax * 6);
-    ctx.lineTo(hx + ay * 6, hy - ax * 6);
-    ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
+    // 뒤머리 (포니테일 / 똥머리)
+    if (gd.hairStyle === 'ponytail') {
+      const sway = Math.sin(now * 0.0032) * 1.6 + clamp(th * 0.5, -2.6, 2.6);
+      const x0 = headX - HR + 1.4, pl = 16.0;
+      ctx.beginPath();
+      ctx.moveTo(x0, -3.6);
+      ctx.quadraticCurveTo(x0 - pl * 0.55, -5.0 + sway * 0.4, x0 - pl * 0.95, -1.4 + sway);
+      ctx.quadraticCurveTo(x0 - pl * 0.6, 2.0 + sway * 0.5, x0, 3.6);
+      ctx.closePath(); ctx.fillStyle = gd.hair; ctx.fill();
+      ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x0 - 1.4, -1.6);
+      ctx.quadraticCurveTo(x0 - pl * 0.5, -2.6 + sway * 0.3, x0 - pl * 0.85, -0.9 + sway * 0.9);
+      ctx.lineWidth = 1.4; ctx.strokeStyle = gd.hairLight; ctx.stroke();
+      ctx.beginPath(); ctx.arc(x0 - 1.2, 0, 2.0, 0, TAU); ctx.fillStyle = gd.accent; ctx.fill();
+    } else if (gd.hairStyle === 'bun') {
+      ctx.beginPath(); ctx.arc(headX - HR + 0.6, 0, 4.4, 0, TAU);
+      ctx.fillStyle = gd.hair; ctx.fill();
+      ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(headX - HR - 0.5, -1.3, 1.6, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill();
+    }
 
-    // 파워 게이지
-    const bw = 112, bh = 13, bx = ballS.x - bw / 2, by = ballS.y + 30;
-    roundRectPath(ctx, bx - 2, by - 2, bw + 4, bh + 4, (bh + 4) / 2);
-    ctx.fillStyle = 'rgba(8,30,22,0.72)'; ctx.fill();
-    const pw = Math.max(3, bw * dr.power);
-    roundRectPath(ctx, bx, by, pw, bh, bh / 2);
-    const pg = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-    pg.addColorStop(0, '#8fe08a'); pg.addColorStop(0.55, '#ffd666'); pg.addColorStop(1, '#ff6f5e');
-    ctx.fillStyle = pg; ctx.fill();
-    const pct = Math.round(dr.power * 100);
-    const info = '파워 ' + pct + '% · ' + (prev.water ? '물!' : prev.holed ? 'IN!' : Math.round(prev.total) + 'm');
-    ctx.font = '700 12px "Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,30,22,0.8)';
-    ctx.strokeText(info, ballS.x, by + bh + 15);
-    ctx.fillStyle = '#fff7de'; ctx.fillText(info, ballS.x, by + bh + 15);
+    // 머리 아래 그림자 + 얼굴
+    ctx.beginPath(); ctx.arc(headX - 1.4, 2.0, HR + 2.2, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(headX - 3.6, 0, 5.4, 0, TAU); ctx.fillStyle = gd.skinShade; ctx.fill();
+    ctx.beginPath(); ctx.arc(headX, headY, HR, 0, TAU);
+    const fg = ctx.createRadialGradient(headX - 2.4, headY - 2.4, 1.0, headX, headY, HR + 1.2);
+    fg.addColorStop(0, '#ffe7cf'); fg.addColorStop(0.55, gd.skin); fg.addColorStop(1, gd.skinShade);
+    ctx.fillStyle = fg; ctx.fill();
+    ctx.lineWidth = 1.1; ctx.strokeStyle = 'rgba(0,0,0,0.42)'; ctx.stroke();
+
+    // 모자 / 썬바이저 / 민머리 스타일
+    if (gd.hat === 'visor') {
+      // 흰 썬바이저: 머리띠 밴드 + 앞챙
+      ctx.beginPath(); ctx.ellipse(headX + 0.4, headY, HR - 0.4, HR - 0.4, 0, 0, TAU);
+      ctx.strokeStyle = gd.hatColor; ctx.lineWidth = 4.4; ctx.stroke();
+      ctx.lineWidth = 0.9; ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.arc(headX + 0.4, headY, HR + 1.8, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(headX + 0.4, headY, HR - 2.6, 0, TAU); ctx.stroke();
+      // 앞챙
+      ctx.beginPath(); ctx.ellipse(headX + 7.4, headY, 5.2, 6.2, 0, 0, TAU);
+      const vg = ctx.createLinearGradient(headX + 2, -6, headX + 13, 6);
+      vg.addColorStop(0, '#ffffff'); vg.addColorStop(1, '#c9d2de');
+      ctx.fillStyle = vg; ctx.fill();
+      ctx.lineWidth = 0.9; ctx.strokeStyle = 'rgba(0,0,0,0.42)'; ctx.stroke();
+      // 정수리 머리카락
+      ctx.beginPath(); ctx.ellipse(headX + 0.6, headY, 2.7, 3.3, 0, 0, TAU);
+      ctx.fillStyle = gd.hair; ctx.fill();
+    } else if (gd.hat === 'cap') {
+      // 흰 야구모자: 뒤쪽 머리카락 살짝 + 돔 + 챙
+      ctx.beginPath(); ctx.arc(headX - 1.6, headY, HR - 0.2, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.lineTo(headX - 1.6, headY); ctx.closePath(); ctx.fillStyle = gd.hair; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(headX + 0.6, headY, HR + 0.6, HR + 0.6, 0, 0, TAU);
+      const cg = ctx.createRadialGradient(headX - 1.6, headY - 1.8, 1.0, headX + 0.6, headY, HR + 1.2);
+      cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.6, gd.hatColor); cg.addColorStop(1, '#bcc6d2');
+      ctx.fillStyle = cg; ctx.fill();
+      ctx.lineWidth = 1.1; ctx.strokeStyle = 'rgba(0,0,0,0.42)'; ctx.stroke();
+      // 챙
+      ctx.beginPath(); ctx.ellipse(headX + 8.4, headY, 4.9, 5.9, 0, 0, TAU);
+      const bg2 = ctx.createLinearGradient(headX + 3, -6, headX + 13.5, 6);
+      bg2.addColorStop(0, '#ffffff'); bg2.addColorStop(1, '#b4bfcd');
+      ctx.fillStyle = bg2; ctx.fill();
+      ctx.lineWidth = 0.9; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
+      // 버튼 + 솔기
+      ctx.beginPath(); ctx.arc(headX + 0.6, headY, 1.3, 0, TAU); ctx.fillStyle = '#a7b2bf'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(headX - 5.6, headY); ctx.lineTo(headX + 6.6, headY);
+      ctx.moveTo(headX + 0.6, headY - 5.9); ctx.lineTo(headX + 0.6, headY + 5.9);
+      ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 0.8; ctx.stroke();
+    } else {
+      // 모자 없음 (핑크 스윙): 갈색 머리 + 이마/얼굴 크레센트 + 헤어밴드
+      ctx.beginPath(); ctx.arc(headX - 1.6, headY, HR + 0.2, 0, TAU);
+      ctx.fillStyle = gd.hair; ctx.fill();
+      ctx.lineWidth = 1.0; ctx.strokeStyle = 'rgba(0,0,0,0.42)'; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(headX + 3.4, headY, 4.2, 4.8, 0, 0, TAU);
+      ctx.fillStyle = gd.skin; ctx.fill();
+      // 헤어밴드
+      ctx.beginPath(); ctx.arc(headX - 0.4, headY, HR - 1.0, -Math.PI * 0.6, Math.PI * 0.6);
+      ctx.strokeStyle = gd.accent; ctx.lineWidth = 2.3; ctx.stroke();
+      // 머리 하이라이트
+      ctx.beginPath(); ctx.ellipse(headX - 3.2, headY - 3.4, 3.4, 1.5, -0.45, 0, TAU);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill();
+    }
+    ctx.restore();  // 상체 트위스트 종료
+
+    // 5) 팔 (어깨 → 손)
+    const qpt = function (t, ax2, ay2, cx2, cy2, bx2, by2) {
+      const u1 = 1 - t;
+      return { x: u1 * u1 * ax2 + 2 * u1 * t * cx2 + t * t * bx2, y: u1 * u1 * ay2 + 2 * u1 * t * cy2 + t * t * by2 };
+    };
+    [-10.2, 10.2].forEach(function (sy) {
+      const sx0 = -22.5, sy0 = sy;
+      const mx = (sx0 + gx) / 2 + 1.0, my = (sy0 + gy) / 2 + (sy > 0 ? 3.4 : -3.4);
+      ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.quadraticCurveTo(mx, my, gx, gy);
+      ctx.lineWidth = 4.6;
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.stroke();
+      ctx.lineWidth = 3.7;
+      ctx.strokeStyle = (gd.sleeves === 'long') ? gd.arm : gd.skin;
+      ctx.stroke();
+      if (gd.sleeves === 'short') {
+        const q = qpt(0.48, sx0, sy0, mx, my, gx, gy);
+        ctx.beginPath(); ctx.moveTo(sx0, sy0);
+        ctx.quadraticCurveTo(lerp(sx0, mx, 0.48), lerp(sy0, my, 0.48), q.x, q.y);
+        ctx.lineWidth = 4.4; ctx.strokeStyle = gd.top; ctx.stroke();
+        ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(sx0, sy0, 2.9, 0, TAU);
+      ctx.fillStyle = (gd.sleeves === 'long') ? gd.arm : gd.top; ctx.fill();
+      ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(0,0,0,0.32)'; ctx.stroke();
+    });
+    // 장갑 (그립 잡은 손)
+    ctx.beginPath(); ctx.arc(gx, gy, 3.4, 0, TAU);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.lineWidth = 0.9; ctx.strokeStyle = 'rgba(0,0,0,0.42)'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(gx - 0.8, gy - 0.8, 1.2, 0, TAU); ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fill();
+
+    // 6) 클럽
+    const dxs = hx - gx, dys = hy - gy, dl = hypot(dxs, dys) || 1;
+    const ux = dxs / dl, uy = dys / dl;
+    if (state.swing.mode === 'thru') {
+      const sw = state.swing;
+      const k = 1 - clamp(sw.t / sw.dur, 0, 1);
+      ctx.beginPath(); ctx.arc(px, 0, R, th, th + 1.15);
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 * k).toFixed(3) + ')';
+      ctx.lineWidth = 6 * k + 1; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(hx, hy);
+    ctx.lineWidth = 3.6; ctx.strokeStyle = 'rgba(0,0,0,0.34)'; ctx.stroke();
+    ctx.lineWidth = 2.2; ctx.strokeStyle = '#eef2f6'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx - ux * 3.8, gy - uy * 3.8);
+    ctx.lineWidth = 3.3; ctx.strokeStyle = '#23262b'; ctx.stroke();
+    ctx.save();
+    ctx.translate(hx, hy); ctx.rotate(th);
+    const clubId = state.club;
+    if (clubId === 'PT') {
+      roundRectPath(ctx, -2.1, -5.4, 4.2, 10.8, 1.4);
+      ctx.fillStyle = '#dde3e9'; ctx.fill();
+      ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-0.5, -4.6); ctx.lineTo(-0.5, 4.6);
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.0; ctx.stroke();
+    } else if (clubId === 'W1') {
+      ctx.beginPath(); ctx.ellipse(0.4, 0, 2.6, 4.2, 0, 0, TAU);
+      const hg = ctx.createLinearGradient(-2.5, -4, 2.5, 4);
+      hg.addColorStop(0, '#616b78'); hg.addColorStop(0.5, '#2c323a'); hg.addColorStop(1, '#14171b');
+      ctx.fillStyle = hg; ctx.fill();
+      ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(-0.4, -0.8, 0.9, 1.9, 0.2, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.ellipse(0.3, 0, 2.2, 3.2, 0, 0, TAU);
+      const hg = ctx.createLinearGradient(-2.5, -3, 2.5, 3);
+      hg.addColorStop(0, '#f6f9fb'); hg.addColorStop(0.5, '#c4cdd6'); hg.addColorStop(1, '#77818d');
+      ctx.fillStyle = hg; ctx.fill();
+      ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  // ---------- 골퍼 미니 포트레이트 (선택 카드 · 배지용) ----------
+  function drawGolferPortrait(cv, gd) {
+    if (!cv) return;
+    const c = cv.getContext('2d');
+    const S = cv.width;
+    c.clearRect(0, 0, S, S);
+    c.save();
+    c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 0.5, 0, TAU); c.clip();
+    c.scale(S / 100, S / 100);
+    const bg = c.createLinearGradient(0, 0, 0, 100);
+    bg.addColorStop(0, '#3aa673'); bg.addColorStop(0.6, '#1a7c54'); bg.addColorStop(1, '#0b3d2e');
+    c.fillStyle = bg; c.fillRect(0, 0, 100, 100);
+    c.beginPath(); c.arc(80, 16, 24, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.12)'; c.fill();
+
+    // 어깨 (상의)
+    c.beginPath();
+    c.moveTo(16, 100); c.quadraticCurveTo(15, 78, 32, 71); c.lineTo(68, 71);
+    c.quadraticCurveTo(85, 78, 84, 100); c.closePath();
+    const tg = c.createLinearGradient(0, 68, 0, 100);
+    tg.addColorStop(0, gd.topLight); tg.addColorStop(0.55, gd.top); tg.addColorStop(1, gd.topShade);
+    c.fillStyle = tg; c.fill();
+    c.lineWidth = 1.2; c.strokeStyle = 'rgba(0,0,0,0.25)'; c.stroke();
+
+    // 롱 슬리브(흰 내의 등)
+    if (gd.sleeves === 'long') {
+      c.beginPath(); c.moveTo(22, 80); c.quadraticCurveTo(12, 90, 9, 100); c.lineTo(22, 100);
+      c.quadraticCurveTo(25, 90, 32, 82); c.closePath(); c.fillStyle = gd.arm; c.fill();
+      c.beginPath(); c.moveTo(78, 80); c.quadraticCurveTo(88, 90, 91, 100); c.lineTo(78, 100);
+      c.quadraticCurveTo(75, 90, 68, 82); c.closePath(); c.fillStyle = gd.arm; c.fill();
+      c.lineWidth = 0.8; c.strokeStyle = 'rgba(0,0,0,0.18)'; c.stroke();
+    }
+    // 칼라
+    if (gd.collar) {
+      c.beginPath(); c.moveTo(41, 71); c.lineTo(50, 82); c.lineTo(59, 71); c.closePath();
+      c.fillStyle = gd.collar; c.fill(); c.lineWidth = 1; c.strokeStyle = 'rgba(0,0,0,0.2)'; c.stroke();
+    } else {
+      c.beginPath(); c.arc(50, 71, 8, 0.12 * Math.PI, 0.88 * Math.PI);
+      c.lineWidth = 2.6; c.strokeStyle = gd.topShade; c.stroke();
+    }
+    // 목
+    c.fillStyle = gd.skinShade; c.fillRect(43.5, 60, 13, 12);
+    // 뒤머리 (포니테일 / 똥머리)
+    if (gd.hairStyle === 'ponytail') {
+      c.beginPath();
+      c.moveTo(64, 38); c.quadraticCurveTo(90, 44, 87, 70);
+      c.quadraticCurveTo(84, 78, 75, 74); c.quadraticCurveTo(78, 58, 60, 50);
+      c.closePath(); c.fillStyle = gd.hair; c.fill();
+      c.lineWidth = 0.8; c.strokeStyle = 'rgba(0,0,0,0.25)'; c.stroke();
+      c.beginPath(); c.arc(66, 43, 4.2, 0, TAU); c.fillStyle = gd.accent; c.fill();
+    } else if (gd.hairStyle === 'bun') {
+      c.beginPath(); c.arc(50, 22, 10, 0, TAU); c.fillStyle = gd.hair; c.fill();
+      c.lineWidth = 0.8; c.strokeStyle = 'rgba(0,0,0,0.25)'; c.stroke();
+    }
+    // 머리카락(뒤)
+    c.beginPath(); c.ellipse(50, 44, 22, 23, 0, 0, TAU); c.fillStyle = gd.hair; c.fill();
+    // 얼굴
+    c.beginPath(); c.ellipse(50, 48, 18, 19.5, 0, 0, TAU);
+    const fg = c.createRadialGradient(43, 40, 2, 50, 48, 22);
+    fg.addColorStop(0, '#ffe6cd'); fg.addColorStop(0.55, gd.skin); fg.addColorStop(1, gd.skinShade);
+    c.fillStyle = fg; c.fill();
+    // 앞머리
+    if (gd.hat === 'cap') {
+      c.beginPath(); c.ellipse(50, 32, 19, 7, 0, 0, Math.PI); c.fillStyle = gd.hair; c.fill();
+    } else {
+      c.beginPath(); c.ellipse(50, 31, 19.5, 9, 0, 0, TAU); c.fillStyle = gd.hair; c.fill();
+      c.beginPath(); c.ellipse(50, 34, 16, 12, 0, 0, TAU); c.fillStyle = fg; c.fill();
+    }
+    // 눈 / 입 / 볼
+    c.fillStyle = '#2b2119';
+    c.beginPath(); c.arc(42.5, 50, 1.9, 0, TAU); c.fill();
+    c.beginPath(); c.arc(57.5, 50, 1.9, 0, TAU); c.fill();
+    c.beginPath(); c.arc(50, 56.5, 4.2, 0.15 * Math.PI, 0.85 * Math.PI);
+    c.lineWidth = 1.5; c.strokeStyle = '#8c4a3f'; c.lineCap = 'round'; c.stroke();
+    c.fillStyle = 'rgba(255,120,120,0.22)';
+    c.beginPath(); c.arc(39.5, 55, 3.2, 0, TAU); c.fill();
+    c.beginPath(); c.arc(60.5, 55, 3.2, 0, TAU); c.fill();
+    // 모자
+    if (gd.hat === 'cap') {
+      c.beginPath(); c.ellipse(50, 34, 21.5, 17, 0, Math.PI, TAU); c.closePath();
+      const cg = c.createLinearGradient(0, 14, 0, 36);
+      cg.addColorStop(0, '#ffffff'); cg.addColorStop(1, '#d6dde5');
+      c.fillStyle = cg; c.fill();
+      c.lineWidth = 1; c.strokeStyle = 'rgba(0,0,0,0.28)'; c.stroke();
+      c.beginPath(); c.ellipse(50, 36, 25, 6.5, 0, 0, Math.PI);
+      c.fillStyle = '#ffffff'; c.fill(); c.stroke();
+      c.beginPath(); c.arc(50, 17.5, 1.6, 0, TAU); c.fillStyle = '#c3ccd6'; c.fill();
+    } else if (gd.hat === 'visor') {
+      c.beginPath(); c.ellipse(50, 30, 21, 8, 0, 0, TAU);
+      c.fillStyle = '#ffffff'; c.fill(); c.lineWidth = 1; c.strokeStyle = 'rgba(0,0,0,0.25)'; c.stroke();
+      c.beginPath(); c.ellipse(50, 37, 24, 6, 0, 0, Math.PI);
+      c.fillStyle = '#f3f5f8'; c.fill(); c.stroke();
+    } else {
+      c.beginPath(); c.ellipse(50, 29, 19.5, 8, 0, Math.PI, TAU);
+      c.lineWidth = 3.2; c.strokeStyle = gd.accent; c.stroke();
+    }
+    c.restore();
   }
 
   function drawMinimap(h, now) {
     const W = view.w, H = view.h;
     const mmW = clamp(W * 0.15, 64, 120), mmH = mmW * 1.28;
-    const x0 = 12, y0 = H - mmH - 12;
+    const panel = ui.panelH || 0;
+    const x0 = 12, y0 = H - mmH - 12 - panel;
     roundRectPath(ctx, x0, y0, mmW, mmH, 10);
     ctx.fillStyle = 'rgba(6,30,22,0.74)'; ctx.fill();
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.stroke();
@@ -1612,8 +2443,9 @@
     e.preventDefault();
     window.BirdieAudio.unlock();
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    if (!$('golfer-pop').hidden) closeGolferPop();
     const p = canvasPos(e);
-    state.drag = { id: e.pointerId, sx: p.x, sy: p.y, cx: p.x, cy: p.y, len: 0, power: 0, dir: dirToCup(), active: true };
+    state.drag = { id: e.pointerId, sx: p.x, sy: p.y, cx: p.x, cy: p.y, moved: 0, t0: performance.now(), aim0: state.aimDir, aiming: false };
   }
 
   function onPointerMove(e) {
@@ -1622,11 +2454,16 @@
     e.preventDefault();
     const p = canvasPos(e);
     dr.cx = p.x; dr.cy = p.y;
-    const dx = dr.sx - p.x, dy = dr.sy - p.y;
-    dr.len = hypot(dx, dy);
-    dr.maxDrag = clamp(Math.min(view.w, view.h) * 0.3, 70, 190);
-    dr.power = clamp(dr.len / dr.maxDrag, 0, 1);
-    if (dr.len > 8) dr.dir = Math.atan2(dy, dx);
+    const dx = p.x - dr.sx, dy = p.y - dr.sy;
+    dr.moved = Math.max(dr.moved, hypot(dx, dy));
+    // 좌우 드래그 = 조준 회전 (게이지 작동 중에는 조준 고정)
+    if (dr.moved > 7 && !state.sweep) {
+      dr.aiming = true;
+      state.aimDir = normalizeAngle(dr.aim0 + dx * AIM_DRAG_K);
+      const k0 = state.previewKey;
+      currentPreview();
+      if (state.previewKey !== k0) refreshShotUI();
+    }
   }
 
   function onPointerUp(e) {
@@ -1634,8 +2471,31 @@
     if (!dr || e.pointerId !== dr.id) return;
     e.preventDefault();
     state.drag = null;
-    if (dr.len < 12 || dr.power < 0.04) { window.BirdieAudio.ui(); return; } // 취소 영역
-    fireShot(dr.dir, dr.power);
+    if (dr.aiming) return;   // 드래그는 조준만
+    const dtMs = performance.now() - dr.t0;
+    if (dr.moved < 9 && dtMs < 500) {
+      // 탭: 스윙 시작 ↔ 임팩트
+      if (state.sweep) stopSweep(); else startSweep();
+    }
+  }
+
+  // 누르고 있으면 반복(조준 버튼)
+  function bindHold(el, fn) {
+    let t = null, iv = null, viaPointer = false;
+    const clear = function () { if (t) { clearTimeout(t); t = null; } if (iv) { clearInterval(iv); iv = null; } };
+    el.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      viaPointer = true;
+      window.BirdieAudio.unlock();
+      fn();
+      t = setTimeout(function () { iv = setInterval(fn, 55); }, 260);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { el.addEventListener(ev, clear); });
+    el.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!viaPointer) fn();   // 키보드 포커스로 활성화한 경우
+      viaPointer = false;
+    });
   }
 
   // =========================================================================
@@ -1662,8 +2522,37 @@
     });
     $('btn-again').addEventListener('click', function () { window.BirdieAudio.ui(); hideResult(); startRound(); });
     $('btn-home2').addEventListener('click', function () { window.BirdieAudio.ui(); hideResult(); goHome(); });
+
+    // ---- 스윙 게이지 · 조준 · 선수 선택 ----
+    $('btn-swing').addEventListener('click', function () {
+      if (state.screen !== 'play' || state.phase !== 'aim') return;
+      window.BirdieAudio.unlock();
+      if (state.sweep) stopSweep(); else startSweep();
+    });
+    bindHold($('btn-aim-left'), function () { aimBy(-AIM_STEP); });
+    bindHold($('btn-aim-right'), function () { aimBy(AIM_STEP); });
+    $('btn-pw-less').addEventListener('click', function () { if (state.sweep) return; window.BirdieAudio.ui(); setTargetPower(state.targetPower - 0.03, true); });
+    $('btn-pw-more').addEventListener('click', function () { if (state.sweep) return; window.BirdieAudio.ui(); setTargetPower(state.targetPower + 0.03, true); });
+    $('btn-golfer').addEventListener('click', function () { openGolferPop(); });
+
     window.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { closeScorecard(); }
+      if (e.key === 'Escape') {
+        if (!$('golfer-pop').hidden) { closeGolferPop(); return; }
+        if (state.sweep) { cancelSweep(); return; }
+        closeScorecard();
+        return;
+      }
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (state.screen !== 'play' || !$('scorecard-modal').hidden || !$('result').hidden) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); if (state.phase === 'aim') aimBy(-AIM_STEP); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); if (state.phase === 'aim') aimBy(AIM_STEP); }
+      else if (e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space') {
+        if (tag === 'BUTTON') return;   // 버튼 포커스 시엔 버튼 클릭에 맡김
+        e.preventDefault();
+        if (state.phase !== 'aim') return;
+        if (state.sweep) stopSweep(); else startSweep();
+      }
     });
 
     let rzT = null;
@@ -1687,6 +2576,7 @@
     canvas.height = Math.round(view.h * dpr);
     canvas.style.width = view.w + 'px';
     canvas.style.height = view.h + 'px';
+    measurePanel();
   }
 
   let lastT = 0;
@@ -1700,9 +2590,12 @@
 
   function init() {
     state.muted = false;
+    state.golfer = 'pink';
     try {
       state.muted = localStorage.getItem(STORE.mute) === '1';
       state.hintDone = localStorage.getItem(STORE.hint) === '1';
+      const g = localStorage.getItem(STORE.golfer);
+      if (g && GOLFERS[g]) state.golfer = g;
     } catch (e) {}
     window.BirdieAudio.setMuted(state.muted);
     const mb = $('btn-mute');
@@ -1712,6 +2605,8 @@
 
     buildClubBar();
     buildHoleGrid();
+    buildGolferUI();
+    updateGolferUI();
     bindEvents();
     resizeCanvas();
     goHome();
@@ -1746,7 +2641,50 @@
         recommendedClubs: Array.from(document.querySelectorAll('.club.recommended')).map(function (b) { return b.dataset.club; }),
         holes: HOLES.map(function (x) { return { n: x.num, par: x.par, len: Math.round(x.length), name: x.name }; }),
         totalPar: TOTAL_PAR, totalLen: TOTAL_LEN,
-        views: { w: view.w, h: view.h }
+        views: { w: view.w, h: view.h },
+        // ---- 조준 · 스윙 게이지 · 골퍼 ----
+        aimDirDeg: Math.round(state.aimDir * 1800 / Math.PI) / 10,
+        targetPower: state.targetPower, targetPowerPct: Math.round(state.targetPower * 100),
+        targetManual: state.targetManual,
+        sweeping: !!state.sweep,
+        needle: state.sweep ? state.sweep.power : null,
+        needlePct: state.sweep ? Math.round(state.sweep.power * 1000) / 10 : null,
+        sweet: SWEET[state.club], good: GOOD[state.club],
+        sweetRange: [Math.max(0, state.targetPower - SWEET[state.club]), Math.min(1, state.targetPower + SWEET[state.club])],
+        panelVisible: !$('swing-panel').classList.contains('hide'),
+        panelH: ui.panelH,
+        btnSwingLabel: $('btn-swing-label').textContent,
+        gaugeSweetCss: { left: $('gauge-sweet').style.left, width: $('gauge-sweet').style.width },
+        gaugeGoodCss: { left: $('gauge-good').style.left, width: $('gauge-good').style.width },
+        spPowerText: $('sp-power').textContent, spDistText: $('sp-dist').textContent,
+        judgeVisible: $('judge').classList.contains('show'),
+        judgeKind: $('judge').dataset.kind || '',
+        judgeText: $('judge').innerText ? $('judge').innerText.replace(/\n/g, ' ') : '',
+        lastJudge: state.lastJudge ? {
+          verdict: state.lastJudge.verdict, label: state.lastJudge.label, sub: state.lastJudge.sub,
+          err: state.lastJudge.err, needle: state.lastJudge.needle, target: state.lastJudge.target,
+          mult: state.lastJudge.mult, curveDeg: state.lastJudge.curveDeg, power: state.lastJudge.power, club: state.lastJudge.club
+        } : null,
+        previewDist: state.preview ? Math.round(state.preview.total) : null,
+        previewWater: state.preview ? !!state.preview.water : false,
+        previewHoled: state.preview ? !!state.preview.holed : false,
+        swingMode: state.swing.mode,
+        swingAngleDeg: Math.round(state.swing.angle * 1800 / Math.PI) / 10,
+        golfer: state.golfer, golferName: (GOLFERS[state.golfer] || GOLFERS.pink).name,
+        golferChoices: GOLFER_ORDER.map(function (id) { return { id: id, name: GOLFERS[id].name, role: GOLFERS[id].role }; }),
+        selectedGolfers: Array.from(document.querySelectorAll('.golfer-card.selected')).map(function (b) { return b.dataset.golfer; }),
+        selectedPopGolfers: Array.from(document.querySelectorAll('.gp-item.selected')).map(function (b) { return b.dataset.golfer; }),
+        golferPopOpen: !$('golfer-pop').hidden,
+        golferChipName: $('golfer-chip-name').textContent,
+        golferScreen: (function () {
+          if (!h) return null;
+          const pos = (state.phase === 'flight' && state.shot) ? state.lastShotPos : state.ball;
+          const s = W2S(pos.x, pos.y);
+          const gm = golferMetrics();
+          const tx = gm.torsoX * gm.u;
+          return { x: Math.round(s.x + Math.cos(state.aimDir) * tx), y: Math.round(s.y + Math.sin(state.aimDir) * tx), u: gm.u };
+        })(),
+        ballScreen: (function () { const s = W2S(state.ball.x, state.ball.y); return { x: Math.round(s.x), y: Math.round(s.y) }; })()
       };
     },
     actions: {
@@ -1759,11 +2697,19 @@
       openScorecard: openScorecard,
       closeScorecard: closeScorecard,
       nextHole: nextHole,
-      shoot: function (dir, power) { return fireShot(dir, power); },
+      shoot: function (dir, power) { if (dir != null) state.aimDir = dir; return fireShot(state.aimDir, power, 0, null); },
+      startSweep: startSweep,
+      stopSweep: stopSweep,
+      aimBy: aimBy,
+      setTargetPower: function (p) { setTargetPower(Number(p), true); return state.targetPower; },
+      autoTargetPower: function () { setTargetPower(computeAutoPower(), false); return state.targetPower; },
+      setGolfer: setGolfer,
+      openGolferPop: openGolferPop,
+      closeGolferPop: closeGolferPop,
       setSpeed: function (k) { state.speed = clamp(Number(k) || 1, 0.25, 60); return state.speed; },
       predict: function (dir, power, clubId) {
-        const r = simulateShot(state.hole, state.ball, state.lie, clubId || state.club, dir, power);
-        return { holed: r.holed, water: r.water, total: r.total, final: r.final, surface: r.surface, lip: r.lip, trees: r.trees };
+        const r = simulateShot(state.hole, state.ball, state.lie, clubId || state.club, dir, power, 0);
+        return { holed: r.holed, water: r.water, total: r.total, carry: r.carry, final: r.final, surface: r.surface, lip: r.lip, trees: r.trees };
       },
       bannerAction: function (i) { const b = document.querySelectorAll('#banner-actions .btn'); if (b[i]) b[i].click(); }
     }

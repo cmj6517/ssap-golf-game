@@ -92,6 +92,24 @@ window.BirdieAudio = (function () {
       tone({ f: 640, to: 420, dur: 0.06, type: 'triangle', vol: 0.3 });
       noise({ filter: 'highpass', f: 2200, dur: 0.025, vol: 0.2 });
     },
+    // 정타! — 맑고 청량한 2음 차임
+    sweet: function () {
+      tone({ f: 1318.5, dur: 0.16, type: 'triangle', vol: 0.26 });
+      tone({ f: 1975.5, dur: 0.22, type: 'triangle', vol: 0.22, delay: 0.055 });
+      tone({ f: 2637, dur: 0.3, type: 'sine', vol: 0.13, delay: 0.11 });
+      noise({ filter: 'highpass', f: 5200, dur: 0.05, vol: 0.1, delay: 0.02 });
+    },
+    // GOOD — 가벼운 두 음
+    good: function () {
+      tone({ f: 880, dur: 0.11, type: 'triangle', vol: 0.17 });
+      tone({ f: 1174.7, dur: 0.15, type: 'triangle', vol: 0.13, delay: 0.05 });
+    },
+    // MISS — 뚱뚱한 엇박 / 둔탁한 미스샷
+    miss: function () {
+      noise({ filter: 'lowpass', f: 420, to: 120, dur: 0.24, vol: 0.55 });
+      tone({ f: 128, to: 58, dur: 0.24, type: 'square', vol: 0.16 });
+      tone({ f: 96, to: 66, dur: 0.22, type: 'sine', vol: 0.3, delay: 0.02 });
+    },
     land: function (surface) {
       if (surface === 'green') noise({ filter: 'lowpass', f: 500, dur: 0.06, vol: 0.18 });
       else if (surface === 'fairway') noise({ filter: 'lowpass', f: 380, dur: 0.08, vol: 0.22 });

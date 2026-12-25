@@ -38,13 +38,52 @@
     <main id="stage">
       <canvas id="game" aria-label="버디 랩 9홀 골프 코스 화면"></canvas>
       <div class="lie-chip" id="hud-lie" data-lie="fairway">라이 · 페어웨이</div>
-      <div id="drag-hint" class="drag-hint">👆 공을 뒤로 당겼다 놓으면 슛!</div>
+      <div id="drag-hint" class="drag-hint">스윙 후 빛나는 「정타」에 바늘을 맞히면 최고 거리!</div>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
       <div id="hole-intro" class="hole-intro" aria-live="polite"></div>
+      <div id="judge" class="judge" role="status" aria-live="assertive"></div>
       <div id="banner" class="banner" role="status" aria-live="assertive">
         <div class="banner-main" id="banner-main">버디!</div>
         <div class="banner-sub" id="banner-sub">3타 · PAR 4 · -1</div>
         <div class="banner-actions" id="banner-actions"></div>
+      </div>
+
+      <!-- 스윙 게이지 패널 (하단 썸 존) -->
+      <div id="swing-panel" class="swing-panel hide" aria-label="샷 게이지">
+        <div class="sp-top">
+          <div class="sp-aim">
+            <button type="button" id="btn-aim-left" class="aim-btn" aria-label="왼쪽 조준">◀</button>
+            <span class="sp-lbl">조준</span>
+            <button type="button" id="btn-aim-right" class="aim-btn" aria-label="오른쪽 조준">▶</button>
+          </div>
+          <button type="button" id="btn-golfer" class="golfer-chip" aria-label="선수 바꾸기" aria-expanded="false">
+            <canvas id="golfer-chip-av" class="gc-av" width="80" height="80"></canvas>
+            <span id="golfer-chip-name">핑크 스윙</span><i class="gc-caret">▾</i>
+          </button>
+          <div class="sp-power">
+            <button type="button" id="btn-pw-less" class="pw-btn" aria-label="목표 파워 줄이기">−</button>
+            <div class="pw-val"><small>목표</small><b id="sp-power">86%</b><span id="sp-dist">208m</span></div>
+            <button type="button" id="btn-pw-more" class="pw-btn" aria-label="목표 파워 늘리기">+</button>
+          </div>
+        </div>
+        <div class="gauge-wrap">
+          <div class="gauge" id="gauge">
+            <div class="gauge-good" id="gauge-good"></div>
+            <div class="gauge-sweet" id="gauge-sweet"><span>정타</span></div>
+            <div class="gauge-needle" id="gauge-needle"></div>
+          </div>
+          <div class="gauge-ticks" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div>
+        </div>
+        <button type="button" id="btn-swing" class="swing-btn">
+          <span id="btn-swing-label">스윙 시작</span>
+          <small id="btn-swing-sub">정타를 맞히면 최고 거리!</small>
+        </button>
+      </div>
+
+      <!-- 선수 선택 팝오버 (플레이 중) -->
+      <div id="golfer-pop" class="golfer-pop" hidden>
+        <div class="gp-title">선수 선택</div>
+        <div class="gp-grid" id="golfer-pop-grid"></div>
       </div>
     </main>
 
@@ -77,12 +116,17 @@
         <button type="button" id="btn-resume" class="btn ghost" hidden>이어하기</button>
       </div>
 
+      <div class="golfer-sec">
+        <div class="sec-label"><span>선수 선택</span> 나와 함께 칠 골퍼를 골라 보세요</div>
+        <div class="golfer-grid" id="golfer-grid" role="group" aria-label="골퍼 선택"></div>
+      </div>
+
       <div class="practice">
         <div class="sec-label"><span>연습 모드</span> 원하는 홀 바로 시작</div>
         <div class="hole-grid" id="hole-grid"></div>
       </div>
 
-      <p class="home-hint">공을 뒤로 당겼다 놓으면 슛! &nbsp;·&nbsp; 클럽은 자동 추천, 직접 골라도 됩니다</p>
+      <p class="home-hint">◀ ▶ 조준 &nbsp;→&nbsp; 스윙! &nbsp;→&nbsp; 빛나는 「정타」를 맞히면 거리가 쭉!<br>좌우 드래그로도 조준되고, 클럽은 자동 추천됩니다</p>
     </div>
   </div>
 
