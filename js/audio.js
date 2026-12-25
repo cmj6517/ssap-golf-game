@@ -1,5 +1,5 @@
 /*
- * 버디 랩 9홀 — Web Audio 합성 효과음 (외부 오디오 파일 없음)
+ * 쌉앤쌉 골프게임 — Web Audio 합성 효과음 (외부 오디오 파일 없음)
  */
 window.BirdieAudio = (function () {
   'use strict';
