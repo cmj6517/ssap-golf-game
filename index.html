@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#0b3d2e">
-  <meta name="description" content="버디 랩 9홀 — 모바일·PC 원터치 스크린골프. 9개 홀, 바람·경사·벙커·워터 해저드, 드라이버·아이언·웨지·퍼터.">
-  <title>버디 랩 9홀 — 모바일·PC 원터치 스크린골프</title>
+  <meta name="description" content="버디 랩 18홀 — 모바일·PC 원터치 스크린골프. 전반 9홀 + 후반 9홀, PAR 72. 바람·경사·벙커·워터 해저드, 드라이버·아이언·웨지·퍼터.">
+  <title>버디 랩 18홀 — 모바일·PC 원터치 스크린골프 · PAR 72</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230b3d2e'/%3E%3Cpath d='M32 84V16' stroke='%23fff' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M35 20l40 13-40 14z' fill='%23e63946'/%3E%3Cellipse cx='32' cy='84' rx='16' ry='5' fill='%23145c33'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -14,7 +14,7 @@
     <!-- 상단 HUD -->
     <header id="hud">
       <div class="hud-left">
-        <div class="hole-pill"><span id="hud-hole">1번홀</span><span class="dot">·</span><span id="hud-par">PAR 4</span></div>
+        <div class="hole-pill"><span id="hud-half" class="half-chip" data-half="out">전반</span><span id="hud-hole">1번홀</span><span class="dot">·</span><span id="hud-par">PAR 4</span></div>
         <div class="hud-hole-name" id="hud-hole-name">퍼스트 티</div>
       </div>
       <div class="hud-center">
@@ -36,7 +36,7 @@
 
     <!-- 코스 화면 -->
     <main id="stage">
-      <canvas id="game" aria-label="버디 랩 9홀 골프 코스 화면"></canvas>
+      <canvas id="game" aria-label="버디 랩 18홀 골프 코스 화면"></canvas>
       <div class="lie-chip" id="hud-lie" data-lie="fairway">라이 · 페어웨이</div>
       <div id="drag-hint" class="drag-hint">스윙 후 빛나는 「정타」에 바늘을 맞히면 최고 거리!</div>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -57,8 +57,8 @@
             <button type="button" id="btn-aim-right" class="aim-btn" aria-label="오른쪽 조준">▶</button>
           </div>
           <button type="button" id="btn-golfer" class="golfer-chip" aria-label="선수 바꾸기" aria-expanded="false">
-            <canvas id="golfer-chip-av" class="gc-av" width="80" height="80"></canvas>
-            <span id="golfer-chip-name">핑크 스윙</span><i class="gc-caret">▾</i>
+            <img id="golfer-chip-av" class="gc-av" alt="" draggable="false">
+            <span id="golfer-chip-name">명재</span><i class="gc-caret">▾</i>
           </button>
           <div class="sp-power">
             <button type="button" id="btn-pw-less" class="pw-btn" aria-label="목표 파워 줄이기">−</button>
@@ -83,12 +83,31 @@
       <!-- 골퍼 스윙 뷰 (풀바디 3/4 리어 뷰) -->
       <div id="swingview" class="swingview hide" aria-label="골퍼 스윙 화면">
         <canvas id="sv-canvas"></canvas>
-        <div class="sv-label"><b id="sv-name">핑크 스윙</b><span id="sv-club">7I</span></div>
+        <div class="sv-label"><i class="sv-dot" id="sv-dot" aria-hidden="true"></i><b id="sv-name">명재</b><span id="sv-club">W1</span></div>
       </div>
 
       <!-- 선수 선택 팝오버 (플레이 중) -->
       <div id="golfer-pop" class="golfer-pop" hidden>
-        <div class="gp-title">선수 선택</div>
+        <div class="gp-head">
+          <div class="gp-title">선수 선택 <em>36명</em></div>
+          <button type="button" id="btn-gp-close" class="gp-close" aria-label="선수 선택 닫기">✕</button>
+        </div>
+        <div class="gp-current">
+          <img id="gp-hero" class="gp-hero" alt="선택한 선수" draggable="false">
+          <div class="gp-cur-info">
+            <b id="gp-cur-name">명재</b>
+            <span id="gp-cur-look">화이트 클래식 · 남성 프로 룩</span>
+            <div class="gp-looks" id="gp-looks" role="group" aria-label="의상 선택"></div>
+          </div>
+        </div>
+        <div class="player-tools gp-tools">
+          <input id="gp-search" class="p-search" type="search" placeholder="이름 검색" autocomplete="off" aria-label="선수 이름 검색">
+          <div class="p-filters" id="gp-filters" role="group" aria-label="성별 필터">
+            <button type="button" class="p-filter selected" data-filter="all" aria-pressed="true">전체 <b>36</b></button>
+            <button type="button" class="p-filter" data-filter="m" aria-pressed="false">남 <b>32</b></button>
+            <button type="button" class="p-filter" data-filter="f" aria-pressed="false">여 <b>4</b></button>
+          </div>
+        </div>
         <div class="gp-grid" id="golfer-pop-grid"></div>
       </div>
     </main>
@@ -107,28 +126,58 @@
           <svg viewBox="0 0 64 64" width="46" height="46"><circle cx="32" cy="32" r="30" fill="#0b3d2e"/><path d="M22 54V12" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M24 14l26 9-26 9z" fill="#e63946"/><ellipse cx="22" cy="54" rx="11" ry="3.6" fill="#1d7a44"/></svg>
         </div>
         <div>
-          <h1>버디 랩 <em>9홀</em></h1>
-          <p class="subtitle">모바일·PC 원터치 스크린골프</p>
+          <h1>버디 랩 <em>18홀</em></h1>
+          <p class="subtitle">모바일·PC 원터치 스크린골프 · PAR 72</p>
         </div>
       </div>
 
-      <div class="best-pill" id="best-pill">🏆 아직 기록이 없어요 — 첫 9홀에 도전해 보세요</div>
+      <div class="best-pill" id="best-pill">🏆 아직 기록이 없어요 — 첫 18홀에 도전해 보세요</div>
 
       <div class="home-actions">
         <button type="button" id="btn-round" class="btn primary big">
-          <span>9홀 라운드 시작</span>
-          <small id="round-summary">PAR 36 · 2,798m · 9홀</small>
+          <span>18홀 라운드 시작</span>
+          <small id="round-summary">PAR 72 · 5,844m · 18홀</small>
         </button>
+        <div class="home-half-row">
+          <button type="button" id="btn-round-out" class="btn ghost half-btn">
+            <span>전반 9홀 <em>OUT</em></span>
+            <small id="out-summary">PAR 36 · 2,798m</small>
+          </button>
+          <button type="button" id="btn-round-in" class="btn ghost half-btn">
+            <span>후반 9홀 <em>IN</em></span>
+            <small id="in-summary">PAR 36 · 3,046m</small>
+          </button>
+        </div>
         <button type="button" id="btn-resume" class="btn ghost" hidden>이어하기</button>
       </div>
 
       <div class="golfer-sec">
-        <div class="sec-label"><span>선수 선택</span> 나와 함께 칠 골퍼를 골라 보세요</div>
-        <div class="golfer-grid" id="golfer-grid" role="group" aria-label="골퍼 선택"></div>
+        <div class="sec-label"><span>선수 선택 (36명)</span> 함께 칠 멤버를 골라 보세요</div>
+        <div class="player-feature" id="player-feature">
+          <div class="pf-photo">
+            <img id="pf-hero" alt="선택한 선수 일러스트" draggable="false">
+            <span class="pf-sex" id="pf-sex">남</span>
+          </div>
+          <div class="pf-info">
+            <div class="pf-kicker">MY PLAYER</div>
+            <div class="pf-name" id="pf-name">명재</div>
+            <div class="pf-look" id="pf-look">화이트 클래식 · 남성 프로 룩</div>
+            <div class="pf-looks" id="pf-looks" role="group" aria-label="의상 선택"></div>
+          </div>
+        </div>
+        <div class="player-tools">
+          <input id="player-search" class="p-search" type="search" placeholder="이름 검색" autocomplete="off" aria-label="선수 이름 검색">
+          <div class="p-filters" id="player-filters" role="group" aria-label="성별 필터">
+            <button type="button" class="p-filter selected" data-filter="all" aria-pressed="true">전체 <b>36</b></button>
+            <button type="button" class="p-filter" data-filter="m" aria-pressed="false">남 <b>32</b></button>
+            <button type="button" class="p-filter" data-filter="f" aria-pressed="false">여 <b>4</b></button>
+          </div>
+        </div>
+        <div class="player-grid" id="player-grid" role="group" aria-label="선수 36명 선택"></div>
       </div>
 
       <div class="practice">
-        <div class="sec-label"><span>연습 모드</span> 원하는 홀 바로 시작</div>
+        <div class="sec-label"><span>연습 모드</span> 18개 홀 중 원하는 홀 바로 시작</div>
         <div class="hole-grid" id="hole-grid"></div>
       </div>
 
@@ -141,11 +190,10 @@
     <div class="card scorecard-card" role="dialog" aria-modal="true" aria-label="스코어카드">
       <div class="card-head">
         <h2>스코어카드</h2>
+        <span class="sc-player" id="sc-player">명재</span>
         <button type="button" id="btn-sc-close" class="icon-btn" aria-label="스코어카드 닫기">✕</button>
       </div>
-      <div class="sc-scroll">
-        <table id="sc-table" class="sc-table"></table>
-      </div>
+      <div class="sc-tables" id="sc-tables"></div>
       <div class="sc-total" id="sc-total"></div>
       <div class="sc-best" id="sc-best"></div>
       <div class="sc-actions">
@@ -158,9 +206,10 @@
   <!-- 결과 모달 -->
   <div id="result" class="overlay modal" hidden>
     <div class="card result-card" role="dialog" aria-modal="true" aria-label="라운드 결과">
-      <div class="res-kicker">9홀 라운드 완료</div>
+      <div class="res-kicker" id="res-kicker">18홀 라운드 완료</div>
+      <div class="res-player" id="res-player">명재 · 화이트 클래식</div>
       <div class="res-score" id="res-score" data-sign="even">E</div>
-      <div class="res-sub" id="res-sub">72타 · PAR 36</div>
+      <div class="res-sub" id="res-sub">72타 · PAR 72</div>
       <div class="res-best" id="res-best">🏆 첫 베스트 기록 등록!</div>
       <div class="res-holes" id="res-holes"></div>
       <div class="res-actions">
