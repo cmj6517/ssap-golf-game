@@ -2000,7 +2000,7 @@
 
   // ---------- 골퍼 아바타 (탑다운 2.5D · 조준 방향으로 회전) ----------
   function golferMetrics() {
-    const u = clamp(Math.min(view.w, view.h) / 255, 1.45, 2.05);
+    const u = clamp(Math.min(view.w, view.h) / 255, 1.45, 2.4);
     const isPutt = state.club === 'PT';
     return {
       u: u,
