@@ -440,7 +440,7 @@
     speed: 1                 // 재생 배속(테스트용, 기본 1)
   };
 
-  const TOTAL_LEN = Math.round(HOLES.reduce((a, h) => a + h.length, 0));
+  const TOTAL_LEN = HOLES.reduce((a, h) => a + Math.round(h.length), 0); // 홀 표시 거리 합 (2,798m)
   const TOTAL_PAR = HOLES.reduce((a, h) => a + h.par, 0);
 
   // =========================================================================
